@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منصة المتاجر المتعددة - قاعدة بيانات SQLite متكاملة</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+    <style>
+        :root { --primary: #0d6efd; --success: #198754; --danger: #dc3545; --bg: #f0f2f5; --card: #fff; }
+        body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 16px; color: #1c1e21; }
+        .topbar { max-width: 1400px; margin: 0 auto 16px; background: var(--card); padding: 14px 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .topbar h2 { margin: 0; font-size: 18px; }
+        .db-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .badge-db { background: #d1e7dd; color: #0f5132; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+
+        .layout { max-width: 1400px; margin: auto; display: grid; grid-template-columns: 310px 1fr 310px; gap: 16px; align-items: start; }
+        @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+
+        .phone { background: #181818; border-radius: 30px; padding: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.18); border: 3px solid #333; }
+        .screen { background: #fff; border-radius: 20px; padding: 14px; min-height: 550px; display: flex; flex-direction: column; }
+        .phone-title { text-align: center; font-weight: bold; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #eee; font-size: 15px; }
+        .wallet-box { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 10px; padding: 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+
+        .form-group { margin-bottom: 10px; }
+        .form-group label { display: block; font-size: 12px; font-weight: 600; color: #555; margin-bottom: 4px; }
+        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ced4da; border-radius: 8px; box-sizing: border-box; font-family: inherit; font-size: 13px; }
+
+        .btn { width: 100%; padding: 9px 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-family: inherit; font-size: 13px; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: #0b5ed7; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-success:hover { background: #157347; }
+        .btn-danger { background: var(--danger); color: white; padding: 4px 8px; width: auto; font-size: 11px; }
+        .btn-sm { padding: 6px 10px; width: auto; font-size: 12px; background: #eee; color: #333; border: 1px solid #ccc; }
+        .btn-sm:hover { background: #ddd; }
+
+        .sms-list { flex: 1; overflow-y: auto; max-height: 270px; display: flex; flex-direction: column; gap: 8px; }
+        .sms-item { background: #e8f5e9; border-right: 4px solid #198754; padding: 9px; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+        .sms-meta { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 3px; font-size: 11px; color: #2e5d32; }
+
+        .center-col { display: flex; flex-direction: column; gap: 16px; }
+        .card { background: var(--card); border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .store-header { color: white; padding: 18px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .store-balance-card { background: rgba(255,255,255,0.2); padding: 10px 16px; border-radius: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.35); transition: 0.25s; }
+        .flash-green { background: #ffc107 !important; color: #111 !important; transform: scale(1.05); }
+        .flash-red { background: #dc3545 !important; color: #fff !important; transform: scale(0.96); }
+
+        .products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-top: 12px; }
+        .product-card { border: 1px solid #eee; border-radius: 10px; overflow: hidden; background: #fafafa; display: flex; flex-direction: column; justify-content: space-between; }
+        .product-img { width: 100%; height: 130px; object-fit: cover; background: #e9ecef; display: flex; align-items: center; justify-content: center; color: #888; font-size: 32px; }
+        .product-body { padding: 12px; text-align: center; }
+        .product-body h4 { margin: 0 0 6px; font-size: 15px; }
+        .product-price { font-weight: bold; font-size: 16px; color: #198754; margin-bottom: 10px; }
+
+        .tabs { display: flex; gap: 8px; margin-bottom: 12px; border-bottom: 1px solid #eee; padding-bottom: 8px; flex-wrap: wrap; }
+        .tab-btn { padding: 6px 14px; border-radius: 6px; border: 1px solid #ddd; background: #fff; cursor: pointer; font-weight: bold; font-size: 12px; }
+        .tab-btn.active { background: #111; color: #fff; border-color: #111; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: right; }
+        th { background: #f8f9fa; color: #555; }
+        .tag-in { color: #198754; font-weight: bold; }
+        .tag-out { color: #dc3545; font-weight: bold; }
+        .divider { border: 0; border-top: 1px dashed #ddd; margin: 12px 0; }
+        .merchant-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #eee; }
+        .merchant-title-row .phone-title { border-bottom: none; padding-bottom: 0; margin-bottom: 0; font-size: 14px; text-align: right; }
+        .globe-switch-wrap { display: inline-flex; align-items: center; gap: 6px; }
+        .globe-icon { font-size: 16px; line-height: 1; }
+        .toggle-switch { position: relative; display: inline-block; width: 42px; height: 22px; flex-shrink: 0; cursor: pointer; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .toggle-slider { position: absolute; inset: 0; background-color: #adb5bd; border-radius: 22px; transition: 0.25s; }
+        .toggle-slider:before { content: ""; position: absolute; height: 16px; width: 16px; right: 3px; bottom: 3px; background-color: #fff; border-radius: 50%; transition: right 0.25s; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
+        .toggle-switch input:checked + .toggle-slider { background-color: #198754; }
+        .toggle-switch input:checked + .toggle-slider:before { right: calc(100% - 19px); }
+        .store-closed-banner { background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; padding: 14px; border-radius: 10px; text-align: center; font-weight: bold; margin-bottom: 12px; }
+        .badge-status { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; display: inline-block; margin-top: 4px; }
+        .badge-open { background: #d1e7dd; color: #0f5132; }
+        .badge-closed { background: #f8d7da; color: #842029; }
+        .storage-warn { display: none; max-width: 1400px; margin: 0 auto 12px; background: #fff3cd; color: #664d03; border: 1px solid #ffecb5; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: bold; }
+        .mini-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
+        .mini-table th, .mini-table td { padding: 5px 6px; border-bottom: 1px solid #eee; text-align: right; }
+        .mini-table th { background: #f8f9fa; color: #555; }
+        .search-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+        .search-bar input { flex: 1; min-width: 160px; padding: 7px 10px; border: 1px solid #ced4da; border-radius: 8px; font-family: inherit; font-size: 12.5px; }
+        .copy-btn { padding: 2px 6px; font-size: 10.5px; border: 1px solid #ccc; background: #fff; border-radius: 5px; cursor: pointer; margin-right: 4px; }
+        .copy-btn:hover { background: #e9ecef; }
+        .sms-actions { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+        .tab-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+        .stat-mini { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 8px; padding: 7px 9px; font-size: 11px; }
+        .stat-mini strong { font-size: 13px; display: block; margin-top: 2px; }
+        .badge-size { background: #e7f1ff; color: #084298; padding: 5px 10px; border-radius: 20px; font-size: 11.5px; font-weight: bold; }
+        .btn-edit { background: #ffc107; color: #111; padding: 4px 8px; width: auto; font-size: 11px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .btn-edit:hover { background: #ffca2c; }
+        .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px; }
+        .modal-card { background: #fff; border-radius: 14px; padding: 18px; width: 100%; max-width: 420px; box-shadow: 0 12px 30px rgba(0,0,0,0.25); }
+        .modal-card h4 { margin: 0 0 12px; }
+        .modal-actions { display: flex; gap: 8px; margin-top: 12px; }
+        .fx-note { font-size: 11px; color: #0d6efd; margin-top: 4px; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<div class="topbar">
+    <div>
+        <h2>🏪 منصة المتاجر المتعددة (SQLite + SMS بدون بايثون)</h2>
+    </div>
+    <div class="db-controls">
+        <span class="badge-db" id="dbStatusBadge">🗄️ قاعدة البيانات SQLite نشطة ومحفوظة</span>
+        <span class="badge-size" id="dbSizeBadge">💾 0 KB</span>
+        <button class="btn btn-sm" onclick="downloadSqliteFile()">📥 تحميل ملف قاعدة البيانات (.sqlite)</button>
+        <label class="btn btn-sm" style="cursor:pointer;">
+            📤 استيراد قاعدة (.sqlite)
+            <input type="file" id="importSqliteInput" accept=".sqlite,.db" style="display:none;" onchange="importSqliteFile(event)">
+        </label>
+        <button class="btn btn-sm" onclick="resetDB()">🔄 إعادة ضبط</button>
+    </div>
+</div>
+
+<div class="storage-warn" id="storageWarnBanner">⚠️ تنبيه: مساحة التخزين المحلي (localStorage) في المتصفح ممتلئة أو أوشكت على الامتلاء! يُنصح بتحميل نسخة احتياطية من ملف SQLite الآن.</div>
+
+<div class="layout">
+    <!-- 1. هاتف المشتري -->
+    <div class="phone">
+        <div class="screen">
+            <div class="phone-title" style="color:#0d6efd;">📱 هاتف المشتري (المرسل)</div>
+            <div class="form-group">
+                <label>اختر حساب المشتري:</label>
+                <select id="buyerSelect" onchange="onBuyerChanged()"></select>
+            </div>
+            <div class="wallet-box">
+                <div>
+                    <span style="font-size:11px; color:#666;">رصيد محفظة المشتري</span><br>
+                    <strong id="buyerExtWallet">500.00 ₪</strong>
+                    <div class="fx-note" id="buyerStoreFxNote"></div>
+                </div>
+                <button class="btn btn-sm" onclick="topupBuyer()">+ شحن 100</button>
+            </div>
+            <div class="form-group">
+                <label>المتجر / التاجر المستلم:</label>
+                <select id="targetMerchantSelect" onchange="syncMerchantFromBuyerSelect()"></select>
+            </div>
+            <div class="form-group">
+                <label>نوع المحفظة:</label>
+                <select id="walletProvider">
+                    <option value="JawwalPay">JawwalPay (جوال بي)</option>
+                    <option value="PalPay">PalPay (بال بي)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>المبلغ المراد تحويله:</label>
+                <input type="number" id="transferAmount" value="50" min="1">
+            </div>
+            <button class="btn btn-primary" onclick="sendTransfer()">💸 إرسال حوالة للتاجر</button>
+
+            <hr class="divider">
+            <details>
+                <summary style="font-size:12px; font-weight:bold; cursor:pointer; color:#0d6efd;">+ إضافة مشتري جديد</summary>
+                <div style="margin-top:8px;">
+                    <div class="form-group"><input type="text" id="newBuyerName" placeholder="اسم المشتري الجديد"></div>
+                    <div class="form-group"><input type="text" id="newBuyerPhone" placeholder="رقم هاتف المشتري (مثال: 0599112233)"></div>
+                    <button class="btn btn-sm" style="width:100%;" onclick="createBuyer()">حفظ المشتري</button>
+                </div>
+            </details>
+        </div>
+    </div>
+
+    <!-- 2. منصة المتجر -->
+    <div class="center-col">
+        <div class="store-header" id="storeBanner" style="background:#198754;">
+            <div>
+                <div style="font-size:12px; opacity:0.9;">المتجر المفتوح حالياً:</div>
+                <h2 style="margin:2px 0 4px; font-size:22px;" id="activeStoreName">...</h2>
+                <div style="font-size:13px; opacity:0.95;">
+                    إدارة التاجر: <strong id="activeMerchantName">...</strong> |
+                    المتسوق الحالي: <strong id="activeBuyerName">...</strong>
+                </div>
+                <div class="badge-status badge-open" id="storeStatusBadge">🟢 المتجر مفتوح الآن (متصل بالإنترنت)</div>
+            </div>
+            <div class="store-balance-card" id="storeBalanceBox">
+                <div style="font-size:12px;">رصيد المشتري في <span id="balanceStoreTitle">المتجر</span></div>
+                <div style="font-size:28px; font-weight:bold;">
+                    <span id="buyerStoreBalance">0.00</span> <span id="activeCurrency">₪</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('tabProducts', this)">🛒 منتجات المتجر</button>
+                <button class="tab-btn" id="tabAddProductBtn" onclick="switchTab('tabAddProduct', this)">🖼️ إضافة منتج وصورة</button>
+                <button class="tab-btn" onclick="switchTab('tabAddMerchant', this)">🏪 إضافة تاجر ومتجر جديد</button>
+                <button class="tab-btn" onclick="switchTab('tabHistory', this)">📜 سجل الحركات (SQLite)</button>
+            </div>
+
+            <div id="tabProducts" class="tab-content">
+                <div class="products-grid" id="productsGrid"></div>
+            </div>
+
+            <div id="tabAddProduct" class="tab-content" style="display:none;">
+                <div id="addProdOfflineNotice" class="store-closed-banner" style="display:none;">🔴 المتجر مغلق حالياً (هاتف التاجر غير متصل بالإنترنت) — يرجى تشغيل النت أولاً لإضافة منتجات.</div>
+                <h4 style="margin:0 0 10px;">إضافة منتج جديد إلى: <span id="addProdStoreLabel" style="color:#198754;"></span></h4>
+                <div class="form-group">
+                    <label>اسم المنتج:</label>
+                    <input type="text" id="prodName" placeholder="مثال: سماعة رأس احترافية">
+                </div>
+                <div class="form-group">
+                    <label>سعر المنتج:</label>
+                    <input type="number" id="prodPrice" placeholder="50" min="1">
+                </div>
+                <div class="form-group">
+                    <label>صورة المنتج (من جهازك):</label>
+                    <input type="file" id="prodImage" accept="image/*">
+                </div>
+                <button class="btn btn-success" onclick="uploadProduct()">💾 حفظ المنتج في قاعدة البيانات</button>
+            </div>
+
+            <div id="tabAddMerchant" class="tab-content" style="display:none;">
+                <h4 style="margin:0 0 10px;">إنشاء حساب تاجر ومتجر جديد</h4>
+                <div class="form-group">
+                    <label>اسم التاجر:</label>
+                    <input type="text" id="merchName" placeholder="مثال: محمود حسن">
+                </div>
+                <div class="form-group">
+                    <label>اسم المتجر:</label>
+                    <input type="text" id="merchStoreName" placeholder="مثال: متجر التقنية الحديثة">
+                </div>
+                <div class="form-group">
+                    <label>رقم هاتف/محفظة التاجر:</label>
+                    <input type="text" id="merchPhone" placeholder="مثال: 0598000003">
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div class="form-group">
+                        <label>العملة:</label>
+                        <select id="merchCurrency">
+                            <option value="₪">شيكل (₪)</option>
+                            <option value="$">دولار ($)</option>
+                            <option value="JOD">دينار (JOD)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>لون المتجر:</label>
+                        <input type="color" id="merchColor" value="#6f42c1" style="height:36px; padding:2px;">
+                    </div>
+                </div>
+                <button class="btn btn-primary" onclick="createMerchant()">🏪 إنشاء المتجر وحفظه</button>
+            </div>
+
+            <div id="tabHistory" class="tab-content" style="display:none; overflow-x:auto;">
+                <div class="search-bar">
+                    <input type="text" id="txSearchInput" placeholder="🔍 ابحث بالاسم أو المتجر أو رقم العملية..." oninput="renderHistoryTable()">
+                    <select id="txTypeFilter" onchange="renderHistoryTable()" style="padding:7px; border-radius:8px; border:1px solid #ced4da; font-family:inherit; font-size:12px;">
+                        <option value="ALL">كل العمليات</option>
+                        <option value="IN">إيداع SMS فقط</option>
+                        <option value="OUT">شراء فقط</option>
+                    </select>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>الوقت</th>
+                            <th>العملية</th>
+                            <th>المتجر</th>
+                            <th>المشتري</th>
+                            <th>المبلغ</th>
+                            <th>التفاصيل</th>
+                        </tr>
+                    </thead>
+                    <tbody id="txTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. هاتف التاجر -->
+    <div class="phone">
+        <div class="screen">
+            <div class="merchant-title-row">
+                <div class="phone-title" style="color:#198754;">📲 هاتف التاجر (المستقبل)</div>
+                <div class="globe-switch-wrap" title="تشغيل / إيقاف الإنترنت">
+                    <span class="globe-icon" id="merchantGlobeIcon">🌐</span>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="merchantNetSwitch" checked onchange="toggleMerchantOnline()">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>اختر هاتف التاجر:</label>
+                <select id="merchantSelect" onchange="onMerchantChanged()"></select>
+            </div>
+            <div class="wallet-box">
+                <div>
+                    <span style="font-size:11px; color:#666;">إجمالي الوارد لمحفظة التاجر</span><br>
+                    <strong id="merchantExtWallet">0.00 ₪</strong>
+                </div>
+                <span style="background:#d1e7dd; color:#0f5132; padding:3px 8px; border-radius:10px; font-size:11px;">
+                    SMS (<span id="merchantSmsCount">0</span>)
+                </span>
+            </div>
+            <div class="wallet-box" style="background:#e7f1ff; border-color:#b6d4fe; margin-bottom:8px;">
+                <div>
+                    <span style="font-size:11px; color:#084298;">مجموع أرصدة المستخدمين في متجرك</span><br>
+                    <strong id="merchantUsersTotalBalance" style="color:#084298;">0.00 ₪</strong>
+                </div>
+            </div>
+            <div class="stats-row">
+                <div class="stat-mini">
+                    <span>إجمالي المبيعات (المخصوم)</span>
+                    <strong id="merchantSalesTotal" style="color:#198754;">0.00 ₪</strong>
+                </div>
+                <div class="stat-mini">
+                    <span>فرق المطابقة (وارد - أرصدة)</span>
+                    <strong id="merchantDiffTotal" style="color:#0d6efd;">0.00 ₪</strong>
+                </div>
+            </div>
+            <details style="margin-bottom:10px; background:#f8f9fa; border:1px solid #e9ecef; border-radius:8px; padding:6px 8px;">
+                <summary style="font-size:12px; font-weight:bold; cursor:pointer; color:#084298;">👥 تفصيل أرصدة العملاء في متجرك</summary>
+                <div id="merchantUsersBreakdown" style="max-height:140px; overflow-y:auto;"></div>
+            </details>
+            <div style="font-size:12px; color:#555; margin-bottom:8px;">
+                رقم محفظة التاجر: <strong id="merchantPhoneDisplay">...</strong>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <label style="font-size:12px; font-weight:bold; color:#555;">📩 رسائل SMS الواردة:</label>
+                <button class="btn-sm" style="padding:2px 7px; font-size:10.5px;" onclick="clearMerchantSms()">🗑️ مسح الكل</button>
+            </div>
+            <input type="text" id="smsSearchInput" placeholder="🔍 بحث في رسائل SMS..." oninput="renderMerchantSms(selectedMerchantId)" style="width:100%; padding:5px 8px; border:1px solid #ced4da; border-radius:6px; font-size:11.5px; margin-bottom:6px; box-sizing:border-box;">
+            <div class="sms-list" id="merchantSmsList"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const STORAGE_KEY = "sqlite_binary_store_v1";
+    let sqlDB = null;
+    let selectedBuyerId = 1;
+    let selectedMerchantId = 1;
+
+    function normalizeDigits(str) {
+        return String(str || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
+    }
+
+    function escapeHtml(str) {
+        return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function persistSQLite() {
+        if (!sqlDB) return;
+        const binaryArray = sqlDB.export();
+        let binaryString = "";
+        for (let i = 0; i < binaryArray.length; i++) {
+            binaryString += String.fromCharCode(binaryArray[i]);
+        }
+        const warnBanner = document.getElementById('storageWarnBanner');
+        try {
+            const encoded = btoa(binaryString);
+            localStorage.setItem(STORAGE_KEY, encoded);
+            if (warnBanner) warnBanner.style.display = 'none';
+            const sizeBadge = document.getElementById('dbSizeBadge');
+            if (sizeBadge) {
+                const kb = (encoded.length / 1024).toFixed(1);
+                sizeBadge.innerText = `💾 ${kb} KB`;
+            }
+        } catch (e) {
+            console.warn("Storage quota warning:", e);
+            if (warnBanner) warnBanner.style.display = 'block';
+        }
+    }
+
+    function queryAll(sql, params = []) {
+        const stmt = sqlDB.prepare(sql);
+        stmt.bind(params);
+        const rows = [];
+        while (stmt.step()) {
+            rows.push(stmt.getAsObject());
+        }
+        stmt.free();
+        return rows;
+    }
+
+    function queryOne(sql, params = []) {
+        const rows = queryAll(sql, params);
+        return rows.length > 0 ? rows[0] : null;
+    }
+
+    function runSQL(sql, params = []) {
+        sqlDB.run(sql, params);
+        persistSQLite();
+    }
+
+    function ensureSmsTable() {
+        sqlDB.run(`
+            CREATE TABLE IF NOT EXISTS sms_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                merchant_id INTEGER NOT NULL,
+                buyer_id INTEGER,
+                provider TEXT NOT NULL,
+                tx_ref TEXT,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+        `);
+        const cols = queryAll("PRAGMA table_info(merchants)");
+        const hasOnline = cols.some(c => c.name === 'is_online');
+        if (!hasOnline) {
+            sqlDB.run("ALTER TABLE merchants ADD COLUMN is_online INTEGER DEFAULT 1");
+        }
+        persistSQLite();
+    }
+
+    async function initApp() {
+        if (typeof initSqlJs !== 'function') {
+            document.body.innerHTML = `<div style="max-width:600px;margin:60px auto;background:#fff;padding:24px;border-radius:12px;text-align:center;font-family:system-ui;">
+                <h3>⚠️ تعذر تحميل مكتبة SQLite (sql.js)</h3>
+                <p style="color:#555;">تأكد من توفر الاتصال بالإنترنت أو عدم حجب <code>cdnjs.cloudflare.com</code>، ثم أعد تحميل الصفحة.</p>
+                <button onclick="location.reload()" style="padding:10px 18px;border:none;border-radius:8px;background:#0d6efd;color:#fff;cursor:pointer;font-weight:bold;">إعادة المحاولة</button>
+            </div>`;
+            return;
+        }
+        const SQL = await initSqlJs({
+            locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+        });
+
+        const savedBase64 = localStorage.getItem(STORAGE_KEY);
+        if (savedBase64) {
+            const binaryString = atob(savedBase64);
+            const bytes = new Uint8Array(binaryString.length);
+            for (let i = 0; i < binaryString.length; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            sqlDB = new SQL.Database(bytes);
+            ensureSmsTable();
+        } else {
+            sqlDB = new SQL.Database();
+            createSchemaAndSeed();
+        }
+
+        const firstB = queryOne("SELECT id FROM buyers ORDER BY id ASC LIMIT 1");
+        const firstM = queryOne("SELECT id FROM merchants ORDER BY id ASC LIMIT 1");
+        if (firstB) selectedBuyerId = firstB.id;
+        if (firstM) selectedMerchantId = firstM.id;
+
+        renderAll();
+    }
+
+    function createSchemaAndSeed() {
+        sqlDB.run(`
+            CREATE TABLE IF NOT EXISTS merchants (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                store_name TEXT NOT NULL,
+                phone TEXT UNIQUE NOT NULL,
+                currency TEXT DEFAULT '₪',
+                theme_color TEXT DEFAULT '#198754',
+                wallet_received REAL DEFAULT 0.0,
+                is_online INTEGER DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS buyers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                phone TEXT UNIQUE NOT NULL,
+                external_wallet REAL DEFAULT 500.0
+            );
+            CREATE TABLE IF NOT EXISTS store_balances (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                buyer_id INTEGER NOT NULL,
+                merchant_id INTEGER NOT NULL,
+                balance REAL DEFAULT 0.0,
+                UNIQUE(buyer_id, merchant_id)
+            );
+            CREATE TABLE IF NOT EXISTS products (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                merchant_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                price REAL NOT NULL,
+                image_url TEXT
+            );
+            CREATE TABLE IF NOT EXISTS transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tx_ref TEXT UNIQUE,
+                type TEXT NOT NULL,
+                buyer_id INTEGER,
+                merchant_id INTEGER,
+                amount REAL NOT NULL,
+                description TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sms_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                merchant_id INTEGER NOT NULL,
+                buyer_id INTEGER,
+                provider TEXT NOT NULL,
+                tx_ref TEXT,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+        `);
+
+        sqlDB.run("INSERT INTO merchants (name, store_name, phone, currency, theme_color) VALUES (?, ?, ?, ?, ?)",
+            ["أبو محمد", "متجر الأمل الرقمي", "0598000001", "₪", "#198754"]);
+        sqlDB.run("INSERT INTO merchants (name, store_name, phone, currency, theme_color) VALUES (?, ?, ?, ?, ?)",
+            ["سارة علي", "متجر النور للإلكترونيات", "0598000002", "₪", "#0d6efd"]);
+
+        sqlDB.run("INSERT INTO buyers (name, phone, external_wallet) VALUES (?, ?, ?)",
+            ["أحمد محمود", "0599123456", 500.0]);
+        sqlDB.run("INSERT INTO buyers (name, phone, external_wallet) VALUES (?, ?, ?)",
+            ["خالد يوسف", "0599654321", 350.0]);
+
+        sqlDB.run("INSERT INTO products (merchant_id, name, price, image_url) VALUES (?, ?, ?, ?)",
+            [1, "بطاقة شحن رصيد 20", 20.0, ""]);
+        sqlDB.run("INSERT INTO products (merchant_id, name, price, image_url) VALUES (?, ?, ?, ?)",
+            [1, "اشتراك إنترنت شهري", 50.0, ""]);
+        sqlDB.run("INSERT INTO products (merchant_id, name, price, image_url) VALUES (?, ?, ?, ?)",
+            [2, "سماعة بلوتوث لاسلكية", 85.0, ""]);
+        sqlDB.run("INSERT INTO products (merchant_id, name, price, image_url) VALUES (?, ?, ?, ?)",
+            [2, "شاحن سريع 45 واط", 60.0, ""]);
+
+        persistSQLite();
+    }
+
+    function copyText(text) {
+        if (!text) return;
+        navigator.clipboard?.writeText(text).then(() => {
+            alert(`📋 تم نسخ رقم العملية: ${text}`);
+        }).catch(() => {
+            prompt("انسخ رقم العملية:", text);
+        });
+    }
+
+    function deleteSms(smsId) {
+        runSQL("DELETE FROM sms_messages WHERE id = ?", [smsId]);
+        renderMerchantSms(selectedMerchantId);
+    }
+
+    function clearMerchantSms() {
+        if (!confirm("هل تريد حذف جميع رسائل SMS لهذا التاجر؟")) return;
+        runSQL("DELETE FROM sms_messages WHERE merchant_id = ?", [selectedMerchantId]);
+        renderMerchantSms(selectedMerchantId);
+    }
+
+    function renderMerchantSms(merchantId) {
+        const list = document.getElementById('merchantSmsList');
+        const countEl = document.getElementById('merchantSmsCount');
+        const searchTerm = (document.getElementById('smsSearchInput')?.value || '').trim().toLowerCase();
+        let messages = queryAll(
+            "SELECT * FROM sms_messages WHERE merchant_id = ? ORDER BY id DESC LIMIT 100",
+            [merchantId]
+        );
+        countEl.innerText = messages.length;
+
+        if (searchTerm) {
+            messages = messages.filter(m =>
+                (m.body || '').toLowerCase().includes(searchTerm) ||
+                (m.tx_ref || '').toLowerCase().includes(searchTerm) ||
+                (m.provider || '').toLowerCase().includes(searchTerm)
+            );
+        }
+
+        if (!messages.length) {
+            list.innerHTML = `<div style="text-align:center; color:#999; font-size:12px; margin-top:20px;">${searchTerm ? 'لا توجد رسائل مطابقة للبحث.' : 'في انتظار وصول حوالات SMS لهذا التاجر...'}</div>`;
+            return;
+        }
+
+        list.innerHTML = messages.map(msg => `
+            <div class="sms-item">
+                <div class="sms-meta">
+                    <strong>${escapeHtml(msg.provider)}</strong>
+                    <span>${escapeHtml(msg.created_at)}</span>
+                </div>
+                <div>${escapeHtml(msg.body)}</div>
+                <div class="sms-actions">
+                    ${msg.tx_ref ? `<button class="copy-btn" onclick="copyText('${escapeHtml(msg.tx_ref)}')">📋 نسخ #${escapeHtml(msg.tx_ref)}</button>` : ''}
+                    <button class="copy-btn" style="color:#dc3545; border-color:#f5c2c7;" onclick="deleteSms(${msg.id})">حذف</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderHistoryTable() {
+        const searchTerm = (document.getElementById('txSearchInput')?.value || '').trim().toLowerCase();
+        const typeFilter = document.getElementById('txTypeFilter')?.value || 'ALL';
+        let txs = queryAll(`
+            SELECT t.*, b.name as buyer_name, m.store_name
+            FROM transactions t
+            LEFT JOIN buyers b ON t.buyer_id = b.id
+            LEFT JOIN merchants m ON t.merchant_id = m.id
+            ORDER BY t.id DESC LIMIT 100
+        `);
+        if (typeFilter !== 'ALL') {
+            txs = txs.filter(t => t.type === typeFilter);
+        }
+        if (searchTerm) {
+            txs = txs.filter(t =>
+                (t.buyer_name || '').toLowerCase().includes(searchTerm) ||
+                (t.store_name || '').toLowerCase().includes(searchTerm) ||
+                (t.tx_ref || '').toLowerCase().includes(searchTerm) ||
+                (t.description || '').toLowerCase().includes(searchTerm)
+            );
+        }
+        document.getElementById('txTableBody').innerHTML = txs.length === 0
+            ? `<tr><td colspan="6" style="text-align:center; color:#888; padding:16px;">لا توجد حركات مطابقة.</td></tr>`
+            : txs.map(t => `
+                <tr>
+                    <td>${escapeHtml(t.created_at)}</td>
+                    <td>${t.type === 'IN' ? '<span class="tag-in">⬇️ إيداع SMS</span>' : '<span class="tag-out">🛒 شراء</span>'}</td>
+                    <td>${escapeHtml(t.store_name || '-')}</td>
+                    <td>${escapeHtml(t.buyer_name || '-')}</td>
+                    <td><strong>${Number(t.amount).toFixed(2)}</strong></td>
+                    <td>${escapeHtml(t.description)} ${t.tx_ref ? `<button class="copy-btn" onclick="copyText('${escapeHtml(t.tx_ref)}')">نسخ</button>` : ''}</td>
+                </tr>
+            `).join('');
+    }
+
+    function renderAll(flashType = null) {
+        const buyers = queryAll("SELECT * FROM buyers ORDER BY id ASC");
+        const merchants = queryAll("SELECT * FROM merchants ORDER BY id ASC");
+
+        document.getElementById('buyerSelect').innerHTML = buyers.map(b =>
+            `<option value="${b.id}" ${b.id == selectedBuyerId ? 'selected' : ''}>${escapeHtml(b.name)} (${escapeHtml(b.phone)})</option>`
+        ).join('');
+
+        const mOptions = merchants.map(m => {
+            const on = m.is_online !== 0 && m.is_online !== false && m.is_online !== '0';
+            return `<option value="${m.id}" ${m.id == selectedMerchantId ? 'selected' : ''}>${on ? '🟢' : '🔴'} ${escapeHtml(m.store_name)} - ${escapeHtml(m.name)} (${escapeHtml(m.phone)})</option>`;
+        }).join('');
+        document.getElementById('merchantSelect').innerHTML = mOptions;
+        document.getElementById('targetMerchantSelect').innerHTML = mOptions;
+
+        const buyer = queryOne("SELECT * FROM buyers WHERE id = ?", [selectedBuyerId]);
+        const merchant = queryOne("SELECT * FROM merchants WHERE id = ?", [selectedMerchantId]);
+        if (!buyer || !merchant) return;
+
+        const FX_FROM_ILS = { '₪': 1, '$': 0.27, 'JOD': 0.19 };
+        const rate = FX_FROM_ILS[merchant.currency] || 1;
+        const convertedExt = Number(buyer.external_wallet) * rate;
+        document.getElementById('buyerExtWallet').innerText = `${Number(buyer.external_wallet).toFixed(2)} ₪`;
+        const fxEl = document.getElementById('buyerStoreFxNote');
+        if (fxEl) {
+            fxEl.innerText = merchant.currency === '₪' ? '' : `≈ ${convertedExt.toFixed(2)} ${merchant.currency} تقريباً`;
+        }
+        document.getElementById('merchantExtWallet').innerText = `${Number(merchant.wallet_received).toFixed(2)} ${merchant.currency}`;
+
+        const totalUsersBalRow = queryOne(
+            "SELECT COALESCE(SUM(balance), 0) AS total FROM store_balances WHERE merchant_id = ?",
+            [merchant.id]
+        );
+        const totalUsersBal = totalUsersBalRow ? Number(totalUsersBalRow.total) : 0;
+        document.getElementById('merchantUsersTotalBalance').innerText = `${totalUsersBal.toFixed(2)} ${merchant.currency}`;
+
+        const salesRow = queryOne(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE merchant_id = ? AND type = 'OUT'",
+            [merchant.id]
+        );
+        const salesTotal = salesRow ? Number(salesRow.total) : 0;
+        const diffTotal = Number(merchant.wallet_received) - totalUsersBal;
+        document.getElementById('merchantSalesTotal').innerText = `${salesTotal.toFixed(2)} ${merchant.currency}`;
+        document.getElementById('merchantDiffTotal').innerText = `${diffTotal.toFixed(2)} ${merchant.currency}`;
+
+        const userBalances = queryAll(`
+            SELECT b.name, b.phone, sb.balance
+            FROM store_balances sb
+            JOIN buyers b ON sb.buyer_id = b.id
+            WHERE sb.merchant_id = ?
+            ORDER BY sb.balance DESC
+        `, [merchant.id]);
+        const breakdownEl = document.getElementById('merchantUsersBreakdown');
+        if (!userBalances.length) {
+            breakdownEl.innerHTML = `<div style="font-size:11px; color:#777; padding:6px;">لا توجد أرصدة عملاء في هذا المتجر بعد.</div>`;
+        } else {
+            breakdownEl.innerHTML = `<table class="mini-table">
+                <thead><tr><th>العميل</th><th>الهاتف</th><th>الرصيد</th></tr></thead>
+                <tbody>
+                    ${userBalances.map(u => `<tr>
+                        <td>${escapeHtml(u.name)}</td>
+                        <td>${escapeHtml(u.phone)}</td>
+                        <td><strong>${Number(u.balance).toFixed(2)} ${escapeHtml(merchant.currency)}</strong></td>
+                    </tr>`).join('')}
+                </tbody>
+            </table>`;
+        }
+
+        document.getElementById('merchantPhoneDisplay').innerText = merchant.phone;
+
+        const isOnline = merchant.is_online !== 0 && merchant.is_online !== false && merchant.is_online !== '0';
+        const netSwitch = document.getElementById('merchantNetSwitch');
+        const globeIcon = document.getElementById('merchantGlobeIcon');
+        const storeBadge = document.getElementById('storeStatusBadge');
+
+        netSwitch.checked = isOnline;
+        globeIcon.style.opacity = isOnline ? '1' : '0.45';
+
+        const addProdNotice = document.getElementById('addProdOfflineNotice');
+        const addProdTabBtn = document.getElementById('tabAddProductBtn');
+        if (isOnline) {
+            storeBadge.className = 'badge-status badge-open';
+            storeBadge.innerText = '🟢 المتجر مفتوح الآن (متصل بالإنترنت)';
+            if (addProdNotice) addProdNotice.style.display = 'none';
+            if (addProdTabBtn) addProdTabBtn.disabled = false;
+        } else {
+            storeBadge.className = 'badge-status badge-closed';
+            storeBadge.innerText = '🔴 المتجر مغلق حالياً (الهاتف غير متصل)';
+            if (addProdNotice) addProdNotice.style.display = 'block';
+            if (addProdTabBtn) addProdTabBtn.disabled = true;
+        }
+
+        document.getElementById('storeBanner').style.background = `linear-gradient(135deg, ${merchant.theme_color}, #111)`;
+        document.getElementById('activeStoreName').innerText = merchant.store_name;
+        document.getElementById('balanceStoreTitle').innerText = merchant.store_name;
+        document.getElementById('addProdStoreLabel').innerText = merchant.store_name;
+        document.getElementById('activeMerchantName').innerText = merchant.name;
+        document.getElementById('activeBuyerName').innerText = buyer.name;
+        document.getElementById('activeCurrency').innerText = merchant.currency;
+
+        const balRow = queryOne("SELECT balance FROM store_balances WHERE buyer_id = ? AND merchant_id = ?", [buyer.id, merchant.id]);
+        const currentBal = balRow ? Number(balRow.balance) : 0;
+        document.getElementById('buyerStoreBalance').innerText = currentBal.toFixed(2);
+
+        const box = document.getElementById('storeBalanceBox');
+        if (flashType === 'add') { box.classList.add('flash-green'); setTimeout(() => box.classList.remove('flash-green'), 700); }
+        if (flashType === 'deduct') { box.classList.add('flash-red'); setTimeout(() => box.classList.remove('flash-red'), 700); }
+
+        renderMerchantSms(merchant.id);
+
+        const storeProds = queryAll("SELECT * FROM products WHERE merchant_id = ? ORDER BY id DESC", [merchant.id]);
+        const grid = document.getElementById('productsGrid');
+        const closedNotice = !isOnline
+            ? `<div class="store-closed-banner" style="grid-column:1/-1;">🔴 عذراً، هذا المتجر مغلق حالياً لأن هاتف التاجر غير متصل بالإنترنت.</div>`
+            : '';
+        grid.innerHTML = storeProds.length === 0
+            ? closedNotice + `<div style="grid-column:1/-1; text-align:center; color:#777; padding:20px;">لا توجد منتجات بعد. أضف منتجاً من التبويب المجاور.</div>`
+            : closedNotice + storeProds.map(p => `
+                <div class="product-card" style="${!isOnline ? 'opacity:0.65;' : ''}">
+                    ${p.image_url ? `<img src="${p.image_url}" class="product-img">` : `<div class="product-img">📦</div>`}
+                    <div class="product-body">
+                        <h4>${escapeHtml(p.name)}</h4>
+                        <div class="product-price">${Number(p.price).toFixed(2)} ${escapeHtml(merchant.currency)}</div>
+                        <button class="btn btn-success" ${!isOnline ? 'disabled style="background:#6c757d; cursor:not-allowed;"' : ''} onclick="buyProduct(${p.id})">${isOnline ? 'شراء وخصم من الرصيد' : 'المتجر مغلق'}</button>
+                        <div style="margin-top:6px; display:flex; gap:6px; justify-content:center;">
+                            <button class="btn-edit" onclick="openEditProductModal(${p.id})">✏️ تعديل</button>
+                            <button class="btn btn-danger" onclick="deleteProduct(${p.id})">حذف</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+        renderHistoryTable();
+    }
+
+    function onBuyerChanged() { selectedBuyerId = parseInt(document.getElementById('buyerSelect').value); renderAll(); }
+    function onMerchantChanged() { selectedMerchantId = parseInt(document.getElementById('merchantSelect').value); renderAll(); }
+    function syncMerchantFromBuyerSelect() { selectedMerchantId = parseInt(document.getElementById('targetMerchantSelect').value); renderAll(); }
+
+    function toggleMerchantOnline() {
+        const merchant = queryOne("SELECT is_online FROM merchants WHERE id = ?", [selectedMerchantId]);
+        if (!merchant) return;
+        const nextState = (merchant.is_online !== 0 && merchant.is_online !== false && merchant.is_online !== '0') ? 0 : 1;
+        runSQL("UPDATE merchants SET is_online = ? WHERE id = ?", [nextState, selectedMerchantId]);
+        renderAll();
+    }
+
+    function sendTransfer() {
+        const buyer = queryOne("SELECT * FROM buyers WHERE id = ?", [selectedBuyerId]);
+        const merchant = queryOne("SELECT * FROM merchants WHERE id = ?", [selectedMerchantId]);
+        const isOnline = merchant.is_online !== 0 && merchant.is_online !== false && merchant.is_online !== '0';
+        if (!isOnline) {
+            return alert(`📵 لا يمكن إرسال حوالة الآن لأن هاتف التاجر (${merchant.name}) غير متصل بالإنترنت والمتجر مغلق.`);
+        }
+        const amount = parseFloat(normalizeDigits(document.getElementById('transferAmount').value));
+        const provider = document.getElementById('walletProvider').value;
+
+        if (!amount || amount <= 0) return alert("أدخل مبلغاً صحيحاً");
+        if (buyer.external_wallet < amount) return alert("رصيد محفظة المشتري غير كافٍ! اضغط (+ شحن 100)");
+
+        let txId = String(Math.floor(100000 + Math.random() * 900000));
+        while (queryOne("SELECT id FROM transactions WHERE tx_ref = ?", [txId])) {
+            txId = String(Math.floor(100000 + Math.random() * 900000));
+        }
+        const time = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+        const smsText = `عزيزي ${merchant.name}، تم استلام مبلغ ${amount} ${merchant.currency} من الرقم ${buyer.phone} بنجاح. رقم العملية ${txId}`;
+
+        runSQL("UPDATE buyers SET external_wallet = external_wallet - ? WHERE id = ?", [amount, buyer.id]);
+        runSQL("UPDATE merchants SET wallet_received = wallet_received + ? WHERE id = ?", [amount, merchant.id]);
+
+        const existingBal = queryOne("SELECT id FROM store_balances WHERE buyer_id = ? AND merchant_id = ?", [buyer.id, merchant.id]);
+        if (existingBal) {
+            runSQL("UPDATE store_balances SET balance = balance + ? WHERE id = ?", [amount, existingBal.id]);
+        } else {
+            runSQL("INSERT INTO store_balances (buyer_id, merchant_id, balance) VALUES (?, ?, ?)", [buyer.id, merchant.id, amount]);
+        }
+
+        runSQL("INSERT INTO transactions (tx_ref, type, buyer_id, merchant_id, amount, description, created_at) VALUES (?, 'IN', ?, ?, ?, ?, ?)",
+            [txId, buyer.id, merchant.id, amount, `حوالة ${provider} (#${txId})`, time]);
+
+        runSQL("INSERT INTO sms_messages (merchant_id, buyer_id, provider, tx_ref, body, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [merchant.id, buyer.id, provider, txId, smsText, time]);
+
+        renderAll('add');
+    }
+
+    let isBuying = false;
+    function buyProduct(prodId) {
+        if (isBuying) return;
+        isBuying = true;
+        setTimeout(() => { isBuying = false; }, 500);
+        const prod = queryOne("SELECT * FROM products WHERE id = ?", [prodId]);
+        const buyer = queryOne("SELECT * FROM buyers WHERE id = ?", [selectedBuyerId]);
+        const merchant = queryOne("SELECT * FROM merchants WHERE id = ?", [prod.merchant_id]);
+        const isOnline = merchant.is_online !== 0 && merchant.is_online !== false && merchant.is_online !== '0';
+        if (!isOnline) {
+            return alert(`🔴 عذراً، متجر "${merchant.store_name}" مغلق حالياً لأن هاتف التاجر غير متصل بالإنترنت.`);
+        }
+        const balRec = queryOne("SELECT * FROM store_balances WHERE buyer_id = ? AND merchant_id = ?", [buyer.id, merchant.id]);
+
+        if (!balRec || Number(balRec.balance) < Number(prod.price)) {
+            return alert(`❌ رصيد المشتري في ${merchant.store_name} غير كافٍ!`);
+        }
+
+        runSQL("UPDATE store_balances SET balance = balance - ? WHERE id = ?", [prod.price, balRec.id]);
+        const time = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+        const ordRef = "ORD-" + Date.now();
+        runSQL("INSERT INTO transactions (tx_ref, type, buyer_id, merchant_id, amount, description, created_at) VALUES (?, 'OUT', ?, ?, ?, ?, ?)",
+            [ordRef, buyer.id, merchant.id, prod.price, `شراء: ${prod.name}`, time]);
+
+        renderAll('deduct');
+        alert(`✅ تم شراء "${prod.name}" وخصم ${prod.price} ${merchant.currency} من رصيد ${buyer.name} في ${merchant.store_name}!`);
+    }
+
+    function uploadProduct() {
+        const name = document.getElementById('prodName').value.trim();
+        const price = parseFloat(normalizeDigits(document.getElementById('prodPrice').value));
+        const file = document.getElementById('prodImage').files[0];
+
+        if (!name || !price || price <= 0) return alert("أدخل اسم المنتج وسعره");
+
+        const saveProd = (imgData) => {
+            runSQL("INSERT INTO products (merchant_id, name, price, image_url) VALUES (?, ?, ?, ?)",
+                [selectedMerchantId, name, price, imgData]);
+            document.getElementById('prodName').value = '';
+            document.getElementById('prodPrice').value = '';
+            document.getElementById('prodImage').value = '';
+            renderAll();
+            switchTab('tabProducts', document.querySelector('.tab-btn'));
+        };
+
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 600;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                        else { w = Math.round(w * maxDim / h); h = maxDim; }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    saveProd(canvas.toDataURL('image/jpeg', 0.72));
+                };
+                img.onerror = () => saveProd(e.target.result);
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        } else {
+            saveProd("");
+        }
+    }
+
+
+    function compressImageFile(file, callback) {
+        const reader = new FileReader();
+        reader.onload = e => {
+            const img = new Image();
+            img.onload = () => {
+                const maxDim = 600;
+                let w = img.width, h = img.height;
+                if (w > maxDim || h > maxDim) {
+                    if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                    else { w = Math.round(w * maxDim / h); h = maxDim; }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                callback(canvas.toDataURL('image/jpeg', 0.72));
+            };
+            img.onerror = () => callback(e.target.result);
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function openEditProductModal(prodId) {
+        const prod = queryOne("SELECT * FROM products WHERE id = ?", [prodId]);
+        if (!prod) return;
+        document.getElementById('editProdId').value = prod.id;
+        document.getElementById('editProdName').value = prod.name;
+        document.getElementById('editProdPrice').value = prod.price;
+        document.getElementById('editProdImage').value = '';
+        document.getElementById('editProductModal').style.display = 'flex';
+    }
+
+    function closeEditProductModal() {
+        document.getElementById('editProductModal').style.display = 'none';
+    }
+
+    function saveEditedProduct() {
+        const id = parseInt(document.getElementById('editProdId').value);
+        const name = document.getElementById('editProdName').value.trim();
+        const price = parseFloat(normalizeDigits(document.getElementById('editProdPrice').value));
+        const file = document.getElementById('editProdImage').files[0];
+        const existing = queryOne("SELECT * FROM products WHERE id = ?", [id]);
+        if (!existing) return;
+        if (!name || !price || price <= 0) return alert("أدخل اسم المنتج وسعره بشكل صحيح");
+
+        const applyUpdate = (imgUrl) => {
+            runSQL("UPDATE products SET name = ?, price = ?, image_url = ? WHERE id = ?", [name, price, imgUrl, id]);
+            closeEditProductModal();
+            renderAll();
+        };
+
+        if (file) {
+            compressImageFile(file, applyUpdate);
+        } else {
+            applyUpdate(existing.image_url || "");
+        }
+    }
+
+    function deleteProduct(id) {
+        if (!confirm("حذف المنتج؟")) return;
+        runSQL("DELETE FROM products WHERE id = ?", [id]);
+        renderAll();
+    }
+
+    function createMerchant() {
+        const name = document.getElementById('merchName').value.trim();
+        const store_name = document.getElementById('merchStoreName').value.trim();
+        const phone = normalizeDigits(document.getElementById('merchPhone').value);
+        const currency = document.getElementById('merchCurrency').value;
+        const theme_color = document.getElementById('merchColor').value;
+
+        if (!name || !store_name || !phone) return alert("جميع الحقول مطلوبة");
+        try {
+            runSQL("INSERT INTO merchants (name, store_name, phone, currency, theme_color) VALUES (?, ?, ?, ?, ?)",
+                [name, store_name, phone, currency, theme_color]);
+            const last = queryOne("SELECT id FROM merchants ORDER BY id DESC LIMIT 1");
+            if (last) selectedMerchantId = last.id;
+            document.getElementById('merchName').value = '';
+            document.getElementById('merchStoreName').value = '';
+            document.getElementById('merchPhone').value = '';
+            renderAll();
+            switchTab('tabProducts', document.querySelector('.tab-btn'));
+        } catch (e) {
+            alert("رقم هاتف التاجر مسجل مسبقاً!");
+        }
+    }
+
+    function createBuyer() {
+        const name = document.getElementById('newBuyerName').value.trim();
+        const phone = normalizeDigits(document.getElementById('newBuyerPhone').value);
+        if (!name || !phone) return alert("أدخل الاسم ورقم الهاتف");
+        try {
+            runSQL("INSERT INTO buyers (name, phone, external_wallet) VALUES (?, ?, 500)", [name, phone]);
+            const last = queryOne("SELECT id FROM buyers ORDER BY id DESC LIMIT 1");
+            if (last) selectedBuyerId = last.id;
+            document.getElementById('newBuyerName').value = '';
+            document.getElementById('newBuyerPhone').value = '';
+            renderAll();
+        } catch (e) {
+            alert("رقم هاتف المشتري مسجل مسبقاً!");
+        }
+    }
+
+    function topupBuyer() {
+        runSQL("UPDATE buyers SET external_wallet = external_wallet + 100 WHERE id = ?", [selectedBuyerId]);
+        renderAll();
+    }
+
+    function downloadSqliteFile() {
+        const data = sqlDB.export();
+        const blob = new Blob([data], { type: "application/x-sqlite3" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "store_system.sqlite";
+        a.click();
+    }
+
+    async function importSqliteFile(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const SQL = await initSqlJs({
+            locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+        });
+        const buf = await file.arrayBuffer();
+        sqlDB = new SQL.Database(new Uint8Array(buf));
+        ensureSmsTable();
+        persistSQLite();
+        renderAll();
+        alert("✅ تم استيراد قاعدة بيانات SQLite بنجاح!");
+    }
+
+    function resetDB() {
+        if (!confirm("هل تريد إعادة ضبط قاعدة البيانات إلى الحالة الافتراضية؟")) return;
+        localStorage.removeItem(STORAGE_KEY);
+        location.reload();
+    }
+
+    function switchTab(id, btn) {
+        document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(id).style.display = 'block';
+        btn.classList.add('active');
+    }
+
+    initApp();
+</script>
+
+<div class="modal-backdrop" id="editProductModal">
+    <div class="modal-card">
+        <h4>✏️ تعديل المنتج</h4>
+        <input type="hidden" id="editProdId">
+        <div class="form-group">
+            <label>اسم المنتج:</label>
+            <input type="text" id="editProdName">
+        </div>
+        <div class="form-group">
+            <label>سعر المنتج:</label>
+            <input type="number" id="editProdPrice" min="1" step="0.01">
+        </div>
+        <div class="form-group">
+            <label>تغيير الصورة (اختياري):</label>
+            <input type="file" id="editProdImage" accept="image/*">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-success" onclick="saveEditedProduct()">💾 حفظ التعديلات</button>
+            <button class="btn btn-sm" onclick="closeEditProductModal()">إلغاء</button>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
